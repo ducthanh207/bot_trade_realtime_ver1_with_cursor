@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKUP_DIR = ROOT / "data" / "backups"
 PAPER_STATE = ROOT / "paper_state.json"
 DISK_PAPER = ROOT / "data" / "disk_paper.json"
+PAPER_PAIRS = ROOT / "data" / "paper_pairs.json"  # cặp coin thêm của Paper 1–5 (lệnh đã đóng nằm trong paper_state.json, có cột symbol)
 STRATEGY_DIR = ROOT / "data" / "strategies"
 LIVE_STATE = None  # đặt lại khi cần (test); mặc định lấy từ live.secrets_box.DATA_DIR / state.json
 
@@ -122,6 +123,11 @@ def collect() -> dict:
             "started_at": ps.get(f"{k}_started_at"), "n_trades": len(trades), "n_open": 1 if ps.get(f"{k}_open_trade") else 0,
             "pnl": round(sum(float(t.get("profit") or 0) for t in trades), 6),
         })
+    pp = _read_json(PAPER_PAIRS) or {}
+    for sid, st in (pp.get("slots") or {}).items():  # lệnh ĐANG MỞ của các cặp thêm
+        for sym, pr in (st.get("pairs") or {}).items():
+            if pr.get("open_trade"):
+                opened.append(_trade_row({"paper": f"Paper {sid}"}, pr["open_trade"]) | {"symbol": sym})
     if overview:
         files["paper_1_5/lenh_da_dong.csv"] = _csv_bytes(closed, ["paper"])
         files["paper_1_5/lenh_dang_mo.csv"] = _csv_bytes(opened, ["paper"])
@@ -129,6 +135,8 @@ def collect() -> dict:
         stats["paper_1_5"] = len(closed)
     if PAPER_STATE.exists():
         files["raw/paper_state.json"] = PAPER_STATE.read_bytes()
+    if PAPER_PAIRS.exists():
+        files["raw/paper_pairs.json"] = PAPER_PAIRS.read_bytes()
 
     # ---- pp từ Chiến lược (cả định dạng cũ 1 cặp và mới nhiều cặp)
     dp = _read_json(DISK_PAPER)

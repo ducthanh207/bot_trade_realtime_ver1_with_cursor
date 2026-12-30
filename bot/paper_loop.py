@@ -27,7 +27,7 @@ from bot.slot_engine import (
     FOUR_H_BOUNDARY_WINDOW_MINUTES,
 )
 import bot.state as state
-from bot import disk_paper
+from bot import disk_paper, paper_pairs
 
 
 MIN_KLINES_4H = 80
@@ -342,10 +342,12 @@ def run_paper_loop(client: BinanceClient, notify_func=None, status_func=None):
                 time.sleep(settings.LOOP_INTERVAL_SEC)
                 continue
 
-            for slot_id, method, api in _paper_slot_configs(notify_func):
+            slot_cfgs = _paper_slot_configs(notify_func)
+            for slot_id, method, api in slot_cfgs:
                 step_slot(slot_id, method, api, mkt)
 
-            if disk_ids:
+            # [2026-12-30] cặp coin khác SYMBOL: pp thêm từ Chiến lược + các cặp thêm của Paper 1–5 (dùng chung bộ nhớ nến mỗi vòng)
+            if disk_ids or paper_pairs.any_active():
                 markets = {symbol: mkt}
 
                 def get_market(sym, need_daily):
@@ -353,6 +355,11 @@ def run_paper_loop(client: BinanceClient, notify_func=None, status_func=None):
                         extra = [k for k in markets if k != symbol]
                         markets[sym] = None if len(extra) >= MAX_EXTRA_SYMBOLS else _load_market(client, sym, need_daily)
                     return markets[sym]
+                try:
+                    paper_pairs.step_all(slot_cfgs, get_market)
+                except Exception as e:
+                    if notify_func:
+                        notify_func(f"[PAPER nhiều cặp] ❌ Lỗi: {e}")
                 try:
                     disk_paper.step_all(get_market)
                 except Exception as e:

@@ -87,6 +87,8 @@ from web.disk_routes import bp as _disk_bp
 app.register_blueprint(_disk_bp)
 from web.backup_routes import bp as _backup_bp  # [2026-12-30] tab Sao lưu
 app.register_blueprint(_backup_bp)
+from web.paper_pair_routes import bp as _pair_bp  # [2026-12-30] nhiều cặp cho Paper 1–5
+app.register_blueprint(_pair_bp)
 
 
 @app.context_processor
@@ -100,9 +102,12 @@ def _inject_paper_menu():
             d = disks.find_disk(did)
             if d is not None:
                 items.append({"id": did, "short": d.to_public().get("short"), "name": d.name, "status": disk_paper.slot(did).get("status")})
-        return {"paper_disk_menu": items}
+        from flask import session
+        from web.live_routes import _logged_in
+        adm = bool(_logged_in())
+        return {"paper_disk_menu": items, "pp_admin": adm, "pp_csrf": session.get("csrf", "") if adm else ""}
     except Exception:
-        return {"paper_disk_menu": []}
+        return {"paper_disk_menu": [], "pp_admin": False, "pp_csrf": ""}
 
 
 def _serialize(obj):
