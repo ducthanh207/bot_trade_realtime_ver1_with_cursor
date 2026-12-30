@@ -30,6 +30,11 @@ def main():
         load_paper_state()  # Khôi phục vốn + lệnh từ file (nếu có) sau khi pull/deploy
     except Exception:
         pass
+    try:
+        from bot.backup import start_auto as start_auto_backup
+        start_auto_backup()  # [2026-12-30] tự sao lưu CSV nén: khi khởi động (sau update) và khi có lệnh mới
+    except Exception as e:
+        print("[backup] không bật được sao lưu tự động:", e)
     client = BinanceClient()  # Giá từ API công khai Binance, không cần API key
 
     def notify(text: str):

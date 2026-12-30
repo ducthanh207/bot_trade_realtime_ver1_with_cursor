@@ -85,6 +85,8 @@ except Exception as _live_err:
 # [2026-11-21] Trang Chiến lược (kho đĩa) + trang Backtest riêng
 from web.disk_routes import bp as _disk_bp
 app.register_blueprint(_disk_bp)
+from web.backup_routes import bp as _backup_bp  # [2026-12-30] tab Sao lưu
+app.register_blueprint(_backup_bp)
 
 
 @app.context_processor

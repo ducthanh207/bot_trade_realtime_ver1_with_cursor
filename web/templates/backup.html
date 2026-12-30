@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sao lưu{% endblock %}
+{% block content %}
+<main class="pg" id="bkPage" data-csrf="{{ csrf }}" data-admin="{{ 1 if is_admin else 0 }}">
+  <h1>Sao lưu</h1>
+  <p class="sub">Lưu toàn bộ lệnh (đã đóng + đang mở), tổng quan vốn của Paper 1–5, các pp thêm từ Chiến lược (mọi cặp), trade thật và các đĩa chiến lược
+    dưới dạng <b>CSV nén ZIP</b> (nhẹ, mở được bằng Excel) kèm bản JSON gốc để khôi phục. <b>Không chứa API key / token.</b>
+    Tự sao lưu: <b>mỗi lần bot khởi động lại (sau update)</b> và <b>khi có lệnh mới / lệnh đóng / đổi chiến lược</b> (cách nhau tối thiểu <span id="bkGap">10</span> phút).</p>
+  {% if not is_admin %}
+  <div class="notice">Cần đăng nhập admin. <a href="/live/login?next=/backup">Đăng nhập</a></div>
+  {% else %}
+  <section class="card" style="margin-bottom:12px">
+    <div class="row"><button class="btn primary" type="button" id="bkNow">💾 Sao lưu ngay</button>
+      <span class="muted" id="bkMsg"></span><span class="muted" id="bkSum" style="margin-left:auto"></span></div>
+  </section>
+  <section class="card"><table class="pd-table"><thead><tr><th>Thời điểm (GMT+7)</th><th>Lý do</th><th>Dung lượng</th><th></th></tr></thead><tbody id="bkRows"></tbody></table></section>
+  {% endif %}
+</main>
+{% endblock %}
+{% block scripts %}
+{% if is_admin %}<script src="{{ url_for('static', filename='js/backup.js') }}"></script>{% endif %}
+{% endblock %}
