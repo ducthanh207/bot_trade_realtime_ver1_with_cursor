@@ -30,6 +30,7 @@ SLOTS = (1, 2, 3, 4, 5)
 MAX_PAIRS = 10  # không tính cặp chính
 
 _lock = threading.RLock()
+_prices: dict = {}  # giá gần nhất của từng cặp thêm (cập nhật mỗi vòng lặp từ nến 1m) → tính PNL_Open mà không gọi thêm API
 _state: dict = {}
 _loaded = False
 
@@ -271,6 +272,33 @@ def _make_api(slot: int, symbol: str, base_api: dict) -> dict:
     return api
 
 
+def _note_price(sym, mkt):
+    try:
+        _prices[sym] = float(mkt.df_1m["close"].iloc[-1])
+    except Exception:
+        pass
+
+
+def last_price(symbol: str):
+    return _prices.get(symbol)
+
+
+def open_extras(slot: int) -> list:
+    """Lệnh đang mở của các cặp thêm: [{symbol, trade, price, pnl}] (pnl = lãi/lỗ chưa chốt theo giá gần nhất, None nếu chưa có giá)."""
+    out = []
+    for sym, p in pairs_of(slot).items():
+        ot = p.get("open_trade")
+        if not ot:
+            continue
+        px = last_price(sym)
+        pnl = None
+        if px:
+            e, z = float(ot["entry_price"]), float(ot["size"])
+            pnl = (px - e) * z if str(ot.get("side")).upper() == "LONG" else (e - px) * z
+        out.append({"symbol": sym, "trade": ot, "price": px, "pnl": pnl})
+    return out
+
+
 def step_all(configs, get_market) -> int:
     """
     configs: [(slot_id, method, api)] từ paper_loop._paper_slot_configs. get_market(symbol, need_daily) → MarketContext | None.
@@ -286,6 +314,7 @@ def step_all(configs, get_market) -> int:
                 mkt = get_market(sym, bool(d and d.daily))
                 if mkt is None or not mkt.ok:
                     continue
+                _note_price(sym, mkt)
                 with _lock:
                     step_slot(slot_id, method, _make_api(slot_id, sym, base_api), mkt)
                 n += 1

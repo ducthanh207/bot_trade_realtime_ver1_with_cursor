@@ -139,3 +139,24 @@ def test_web(env):
     for u in ("/paper", "/paper2", "/paper3", "/paper4", "/paper5"):
         html = c.get(u).get_data(as_text=True)
         assert "Cặp coin chạy song song" in html and "paper_disk.js" in html, u
+
+
+def test_orders_and_status_include_extra_pairs(env):
+    from web import app as A
+    PP.add_pair(4, "ETHUSDT")
+    PP.pairs_of(4)["ETHUSDT"]["open_trade"] = _open()
+    PP._prices["ETHUSDT"] = 90.0                       # LONG @100, giá 90, size 1 → -10
+    c = A.app.test_client()
+    orders = c.get("/api/orders?slot=4").get_json()["orders"]
+    op = [o for o in orders if o["is_open"]]
+    assert len(op) == 1 and op[0]["symbol"] == "ETHUSDT" and op[0]["pnl"] == -10.0 and op[0]["trade_key"] == "open:ETHUSDT"
+    d = c.get("/api/status").get_json()
+    assert d["paper4_orders_open_count"] == 1 and d["paper4_pnl_open"] == -10.0
+    assert d["paper4_capital_open"] == pytest.approx(d["paper4_balance"] - 10.0)
+    assert d["paper3_orders_open_count"] == 0           # Paper khác không bị ảnh hưởng
+    PP.close_now(4, "ETHUSDT", 110.0)
+    A._STATUS_CACHE["t"] = 0.0   # bỏ cache trạng thái ngắn hạn của web
+    closed = [o for o in c.get("/api/orders?slot=4").get_json()["orders"] if not o["is_open"]]
+    assert sorted(o["symbol"] for o in closed) == sorted([settings.SYMBOL, "ETHUSDT"])   # lệnh cũ = cặp chính, lệnh mới = ETH
+    d = c.get("/api/status").get_json()
+    assert d["paper4_orders_open_count"] == 0 and d["paper4_pnl_open"] == 0.0

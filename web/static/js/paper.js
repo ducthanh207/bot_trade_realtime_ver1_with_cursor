@@ -3,6 +3,7 @@
   var slot = cfg.slot != null ? Number(cfg.slot) : 1;
   var prefix = cfg.prefix || "paper";
   var apiBase = cfg.apiBase || "/api/paper";
+  var PRIMARY_SYMBOL = cfg.primarySymbol || (document.getElementById("pdPage") && document.getElementById("pdPage").dataset.primary) || "BTCUSDT"; // cặp chính; lệnh có symbol khác = cặp thêm
 
   var INTERVAL_MS = 5000;
   var ORDERS_REFRESH_MS = 3000;
@@ -350,8 +351,21 @@
   function bindCloseButtons() {
     ordersBody.querySelectorAll(".btn-close-order").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        if (!confirm("Chốt lệnh đang mở?")) return;
-        fetch(apiBase + "/close", { method: "POST" })
+        var sym = btn.getAttribute("data-symbol") || "";
+        if (!confirm("Chốt lệnh đang mở" + (sym ? " " + sym : "") + "?")) return;
+        var req;
+        if (sym) {
+          // [2026-12-30] lệnh của cặp thêm (Paper nhiều cặp): đóng qua API cặp (cần admin)
+          var pg = document.getElementById("pdPage");
+          req = fetch("/api/paper_pairs/" + slot + "/close", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": pg ? pg.dataset.csrf || "" : "" },
+            body: JSON.stringify({ symbol_target: sym })
+          });
+        } else {
+          req = fetch(apiBase + "/close", { method: "POST" });
+        }
+        req
           .then(function (r) {
             return r.json();
           })
@@ -408,7 +422,9 @@
         var id = orderIsOpen(o) ? "•" : o.id != null ? o.id : idx + 1;
         var rowDataId = orderRowDataId(o, idx);
         var actionCell = orderIsOpen(o)
-          ? '<td><button type="button" class="btn-close-order" data-open="1">Chốt lệnh</button></td>'
+          ? '<td><button type="button" class="btn-close-order" data-open="1" data-symbol="' +
+            (o.symbol && o.symbol !== PRIMARY_SYMBOL ? o.symbol : "") +
+            '">Chốt lệnh</button></td>'
           : "<td></td>";
         var hideCell = orderIsOpen(o)
           ? '<td class="td-hide">—</td>'

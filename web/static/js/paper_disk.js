@@ -31,7 +31,7 @@
       $("pdCap").value = d.initial_capital; $("pdCap").disabled = !!has; $("pdCap").title = has ? "Đã có lệnh — xóa lịch sử để đổi vốn" : "";
       $("pdLev").value = d.leverage; $("pdWct").value = Math.round(d.wallet_pct * 1000) / 10;
     }
-    $("pdChips").innerHTML = (SLOT ? "" : "<span class='chip" + (filter ? "" : " on") + "' data-f=''>Tất cả</span>") + d.pairs.map(function (p) {
+    $("pdChips").innerHTML = "<span class='chip" + (filter ? "" : " on") + "' data-f=''>Tất cả</span>" + d.pairs.map(function (p) {
       return "<span class='chip" + (filter === p.symbol ? " on" : "") + "' data-f='" + esc(p.symbol) + "'>" + esc(p.symbol) + (p.is_primary ? " <small>(chính)</small>" : "") +
         (ADMIN && !p.is_primary ? "<span class='x' data-rm='" + esc(p.symbol) + "' title='Gỡ cặp'>✕</span>" : "") + "</span>";
     }).join("");
@@ -39,6 +39,7 @@
       "<span>Lệnh hoàn thành: " + d.n_trades + "</span><span>Đang mở: " + d.n_open + "</span>" +
       "<span>Winrate: " + (d.n_trades ? Math.round(d.wins / d.n_trades * 100) : 0) + "%</span>" +
       "<span>PNL_Open: <span class='" + cls(d.unrealized_pnl || 0) + "'>" + V.money(d.unrealized_pnl || 0) + "</span></span>" +
+      "<span>Capital_Open: " + V.num(Number(d.balance) + Number(d.unrealized_pnl || 0), 2) + "</span>" +
       "<span class='muted'>Bắt đầu: " + (d.started_at ? V.tshort(d.started_at) : "—") + "</span>";
     $("pdPairs").innerHTML = d.pairs.map(function (p) {
       var o = p.open_trade;
@@ -48,9 +49,31 @@
         "</td><td><button class='btn primary sm' data-detail='" + esc(p.symbol) + "'>🔍 Chi tiết</button></td></tr>";
     }).join("") || "<tr><td colspan='7' class='muted'>Chưa có cặp nào — thêm cặp ở trên.</td></tr>";
     if ($("pdTrades")) renderTrades();
+    if (SLOT) applyOrdersFilter();
+  }
+  // Trang Paper 1–5: lọc bảng lệnh có sẵn (#ordersBody, do paper.js vẽ) theo cặp đang chọn. Lệnh cũ không có symbol = cặp chính.
+  var obs = null;
+  function applyOrdersFilter() {
+    var body = document.getElementById("ordersBody"); if (!body) return;
+    var prim = (data && data.primary) || page.dataset.primary || "";
+    var run = function () {
+      Array.prototype.forEach.call(body.rows, function (tr) {
+        var sym = (tr.cells[1] ? tr.cells[1].textContent : "").trim() || prim;
+        tr.style.display = (!filter || sym === filter) ? "" : "none";
+      });
+    };
+    run();
+    if (!obs) { obs = new MutationObserver(function () { if (filter) run(); }); obs.observe(body, {childList: true}); }
+  }
+  function drawMain(rows) {   // biểu đồ giống trang Paper 1–5: vốn theo thời gian + profit từng lệnh (theo lọc cặp)
+    var closed = rows.filter(function (t) { return !t.open; }).slice().reverse(), c = Number(data.initial_capital) || 0;
+    var cap = closed.map(function (t) { c += Number(t.profit || 0); return c; });
+    if ($("pdChartCap")) miniLine($("pdChartCap"), cap);
+    if ($("pdChartProfit")) miniBars($("pdChartProfit"), closed.map(function (t) { return Number(t.profit || 0); }));
   }
   function renderTrades() {
     var rows = trades.filter(function (t) { return !t.hidden && (!filter || t.symbol === filter); });
+    drawMain(rows);
     $("pdTrades").innerHTML = rows.map(function (t) {
       var op = t.open;
       return "<tr><td><span class='badge'>" + esc(t.symbol) + "</span></td><td class='" + (t.side === "LONG" ? "pos" : "neg") + "'>" + esc(t.side) +
@@ -102,9 +125,15 @@
         if (!del && !confirm("Gỡ " + rm + " nhưng GIỮ lịch sử cặp?")) return;
         post("pair/remove", {symbol_target: rm, delete_history: del}); return;
       }
-      if (!SLOT && e.target.dataset.f !== undefined) { filter = e.target.dataset.f; render(); }
+      if (e.target.dataset.f !== undefined) { filter = e.target.dataset.f; render(); }
     });
     $("pdPairs").addEventListener("click", function (e) { var s = e.target.dataset.detail; if (s) openWin(s); });
+    if ($("pdCsv")) $("pdCsv").addEventListener("click", function () {
+      var rows = [["symbol", "side", "entry_time", "entry_price", "exit_time", "exit_price", "profit", "reason"]];
+      trades.forEach(function (t) { if (!t.hidden && !t.open && (!filter || t.symbol === filter)) rows.push([t.symbol, t.side, t.entry_time, t.entry_price, t.exit_time, t.exit_price, t.profit, t.exit_reason]); });
+      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(function (r) { return r.join(","); }).join("\n")], {type: "text/csv"}));
+      a.download = DID + (filter ? "_" + filter : "_all") + ".csv"; a.click();
+    });
   }
 
   // ---------------------------------------------------------- chi tiết 1 cặp (nội dung dùng cho cửa sổ nổi + trang riêng)
