@@ -23,6 +23,7 @@
       <a href="{{ url_for('disks.page_strategies') }}" class="nav-link {% if nav_active == 'strategies' %}active{% endif %}">Chiến lược</a>
       <a href="{{ url_for('disks.page_backtest') }}" class="nav-link {% if nav_active in ('backtest', 'backtest7') %}active{% endif %}">Backtest</a>
       <a href="{{ url_for('page_chart') }}" class="nav-link {% if nav_active == 'chart' %}active{% endif %}">Biểu đồ</a>
+      <a href="{{ url_for('backup.page_backup') }}" class="nav-link {% if nav_active == 'backup' %}active{% endif %}">Sao lưu</a>
       <a href="{{ url_for('page_real') }}" class="nav-link nav-real {% if nav_active == 'real' %}active{% endif %}">Trade thật</a>
     </nav>
     {% block content %}{% endblock %}
