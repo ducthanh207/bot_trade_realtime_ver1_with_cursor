@@ -12,12 +12,23 @@
     {# [2026-11-21] Menu gọn: Paper 1–5, Chiến lược (kho đĩa), Backtest, Biểu đồ, Trade thật.
        Điện thoại: một hàng vuốt ngang, mục đang mở tự cuộn vào giữa. #}
     <nav class="top-nav" role="navigation" aria-label="Menu chính" id="topNav">
-      <span class="nav-paper-group" aria-label="Paper trade">
-        <a href="{{ url_for('page_paper') }}" class="nav-link {% if nav_active == 'paper' %}active{% endif %}">Paper 1</a>
-        <a href="{{ url_for('page_paper2') }}" class="nav-link {% if nav_active == 'paper2' %}active{% endif %}">Paper 2</a>
-        <a href="{{ url_for('page_paper3') }}" class="nav-link {% if nav_active == 'paper3' %}active{% endif %}">Paper 3</a>
-        <a href="{{ url_for('page_paper4') }}" class="nav-link {% if nav_active == 'paper4' %}active{% endif %}">Paper 4</a>
-        <a href="{{ url_for('page_paper5') }}" class="nav-link {% if nav_active == 'paper5' %}active{% endif %}">Paper 5</a>
+      {# [2026-12-30] Paper 1–5 + các pp thêm từ Chiến lược gom vào 1 dropdown #}
+      <span class="nav-dd {% if nav_active and (nav_active.startswith('paper') or nav_active.startswith('pd:')) %}active{% endif %}" id="navPaperDd">
+        <button type="button" class="nav-link nav-dd-btn {% if nav_active and (nav_active.startswith('paper') or nav_active.startswith('pd:')) %}active{% endif %}" aria-haspopup="true" aria-expanded="false" id="navPaperBtn">Paper trade ▾</button>
+        <div class="nav-dd-menu" role="menu">
+          <div class="nav-dd-sep">PP gốc</div>
+          <a href="{{ url_for('page_paper') }}" class="nav-dd-item {% if nav_active == 'paper' %}cur{% endif %}">Paper 1 <i class="st" data-st="paper_status"></i></a>
+          <a href="{{ url_for('page_paper2') }}" class="nav-dd-item {% if nav_active == 'paper2' %}cur{% endif %}">Paper 2 <i class="st" data-st="paper2_status"></i></a>
+          <a href="{{ url_for('page_paper3') }}" class="nav-dd-item {% if nav_active == 'paper3' %}cur{% endif %}">Paper 3 <i class="st" data-st="paper3_status"></i></a>
+          <a href="{{ url_for('page_paper4') }}" class="nav-dd-item {% if nav_active == 'paper4' %}cur{% endif %}">Paper 4 <i class="st" data-st="paper4_status"></i></a>
+          <a href="{{ url_for('page_paper5') }}" class="nav-dd-item {% if nav_active == 'paper5' %}cur{% endif %}">Paper 5 <i class="st" data-st="paper5_status"></i></a>
+          <div class="nav-dd-sep">PP thêm từ Chiến lược</div>
+          {% for m in paper_disk_menu %}
+          <a href="/paper/d/{{ m.id }}" class="nav-dd-item {% if nav_active == 'pd:' ~ m.id %}cur{% endif %}">{{ m.name }} <i class="st st-{{ m.status }}">{{ {'running': 'chạy', 'paused': 'tạm dừng', 'stopped': 'dừng'}.get(m.status, '') }}</i></a>
+          {% else %}
+          <div class="nav-dd-empty">Chưa có — thêm ở tab Chiến lược</div>
+          {% endfor %}
+        </div>
       </span>
       <span class="nav-sep" aria-hidden="true"></span>
       <a href="{{ url_for('disks.page_strategies') }}" class="nav-link {% if nav_active == 'strategies' %}active{% endif %}">Chiến lược</a>
@@ -31,6 +42,22 @@
   (function () {  // điện thoại: cuộn menu tới mục đang mở
     var n = document.getElementById("topNav"), a = n && n.querySelector(".nav-link.active");
     if (a && n.scrollWidth > n.clientWidth) n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2;
+  })();
+  </script>
+  <script>
+  (function () {  // dropdown Paper: bấm để mở/đóng; trạng thái chạy/dừng của Paper 1–5
+    var dd = document.getElementById("navPaperDd"), btn = document.getElementById("navPaperBtn");
+    if (!dd) return;
+    btn.addEventListener("click", function (e) { e.stopPropagation(); var o = dd.classList.toggle("open"); btn.setAttribute("aria-expanded", o);
+      if (o) { var r = btn.getBoundingClientRect(), m = dd.querySelector(".nav-dd-menu"); m.style.top = r.bottom + "px"; m.style.left = Math.max(4, r.left) + "px"; } });
+    document.addEventListener("click", function (e) { if (!dd.contains(e.target)) dd.classList.remove("open"); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") dd.classList.remove("open"); });
+    var L = {running: "chạy", paused: "tạm dừng", stopped: "dừng"};
+    fetch("/api/status").then(function (r) { return r.json(); }).then(function (d) {
+      dd.querySelectorAll("i.st[data-st]").forEach(function (el) {
+        var v = d[el.dataset.st]; if (!v) return; el.className = "st st-" + v; el.textContent = L[v] || v;
+      });
+    }).catch(function () {});
   })();
   </script>
   {% block scripts %}{% endblock %}

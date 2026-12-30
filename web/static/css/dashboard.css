@@ -713,3 +713,39 @@ body {
   .pg input[type=text], .pg input[type=number], .pg input[type=date], .pg select { font-size: 16px; } /* iOS không tự zoom */
   .nav-real { margin-left: 0; }
 }
+
+/* [2026-12-30] Dropdown menu Paper trade */
+.nav-dd { position: relative; display: inline-flex; align-items: stretch; }
+.nav-dd-btn { background: transparent; font-family: inherit; }
+.nav-dd-menu { display: none; position: fixed; top: 44px; left: 8px; min-width: 270px; background: #1e222d; border: 1px solid #2a2e39;
+  border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.6); padding: 4px 0; z-index: 50; }
+.nav-dd.open .nav-dd-menu { display: block; }
+.nav-dd-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; color: #d1d4dc; text-decoration: none; font-size: 14px; }
+.nav-dd-item:hover, .nav-dd-item.cur { background: #2a2e39; color: #fff; }
+.nav-dd-sep { padding: 6px 14px 2px; color: #787b86; font-size: 11px; text-transform: uppercase; }
+.nav-dd-empty { padding: 6px 14px 8px; color: #787b86; font-size: 12px; }
+.nav-dd .st { font-style: normal; font-size: 11px; border-radius: 9px; padding: 1px 8px; }
+.nav-dd .st:empty { display: none; }
+.nav-dd .st-running { background: #1b4332; color: #52d49b; }
+.nav-dd .st-paused { background: #4a3b10; color: #f0b90b; }
+.nav-dd .st-stopped { background: #333; color: #aaa; }
+/* .top-nav cuộn ngang (overflow) nên menu dùng position:fixed, JS đặt vị trí dưới nút */
+@media (max-width: 700px) { .nav-dd-menu { right: 8px; } }
+
+/* [2026-12-30] Tab Paper của pp thêm từ Chiến lược + popup chi tiết kéo thả */
+.pd-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+.pd-table { width: 100%; border-collapse: collapse; }
+.pd-table th, .pd-table td { padding: 6px 8px; border-bottom: 1px solid #2a2e39; text-align: left; font-size: 12.5px; white-space: nowrap; }
+.pd-table th { color: #787b86; font-weight: 600; }
+.chip { display: inline-block; background: #2a2e39; border-radius: 12px; padding: 3px 10px; font-size: 12px; margin: 2px; cursor: pointer; border: 1px solid transparent; }
+.chip.on { background: #1d3a8a; color: #cfe0ff; }
+.chip .x { color: #ef5350; margin-left: 6px; font-weight: 700; }
+.pd-float { position: fixed; z-index: 100; width: min(920px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: #1e222d;
+  border: 1px solid #3a3f4d; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.7); resize: both; overflow: hidden; min-width: 320px; min-height: 240px; }
+.pd-float-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: move; background: #262b38; user-select: none; touch-action: none; flex: 0 0 auto; }
+.pd-float-head b { font-size: 15px; }
+.pd-float-body { padding: 12px; overflow: auto; flex: 1 1 auto; }
+.pd-float.solo { position: static; width: 100%; max-height: none; resize: none; }
+.pd-mini { width: 100%; height: 110px; display: block; }
+.pd-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+@media (max-width: 700px) { .pd-charts { grid-template-columns: 1fr; } .pd-float { left: 2vw !important; } }

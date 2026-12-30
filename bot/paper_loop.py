@@ -88,7 +88,7 @@ _CB_SLOT_API = {
 # [2026-11-21] theo từng cặp (đĩa paper có thể chạy cặp khác SYMBOL)
 _DAILY_CACHE = {}
 DAILY_REFRESH_SEC = 600
-MAX_EXTRA_SYMBOLS = 3  # đĩa paper chạy cặp khác SYMBOL: tối đa 3 cặp (mỗi cặp 3 request nến / vòng)
+MAX_EXTRA_SYMBOLS = 8  # đĩa paper chạy cặp khác SYMBOL: tối đa 8 cặp khác (mỗi cặp 3 request nến / vòng)
 
 
 def get_daily_klines(client, symbol):
@@ -329,7 +329,7 @@ def run_paper_loop(client: BinanceClient, notify_func=None, status_func=None):
             # PP5 (slot 5) cần nến 1D; chỉ tải khi slot 5 không dừng
             df_1d = None
             disk_ids = disk_paper.active_ids()  # [2026-11-21] khe paper của các đĩa (PP6, PP6.1, PP7, đĩa nạp)
-            disk_daily = any(disk_paper.slot(d)["symbol"] == symbol and _disk_needs_daily(d) for d in disk_ids)
+            disk_daily = any(sym == symbol and _disk_needs_daily(d) for d, sym in disk_paper.active_pairs())
             if (state.get_paper5_status() != "stopped" or disk_daily) and client.is_connected():
                 df_1d = get_daily_klines(client, symbol)
             mkt = MarketContext(df_4h_raw, df_1m, df_1h, _is_4h_boundary_window(), df_1d=df_1d)
