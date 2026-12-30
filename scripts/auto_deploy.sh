@@ -98,5 +98,5 @@ if [ "${RESTARTS:-0}" -gt 0 ]; then
   rollback "Bot bị crash và tự khởi động lại $RESTARTS lần sau deploy"
 fi
 
-$SUDO systemctl status "$SERVICE" --no-pager | head -5
+$SUDO systemctl status "$SERVICE" --no-pager | head -5 || true   # head đóng pipe sớm → SIGPIPE (141) dưới pipefail; chỉ là bước in thông tin
 log "Deploy xong: $(git log --oneline -1)"
