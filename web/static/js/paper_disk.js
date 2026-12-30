@@ -7,7 +7,9 @@
   var page = $("pdPage"), DID = page.dataset.disk, CSRF = page.dataset.csrf, ADMIN = page.dataset.admin === "1";
   var SOLO = page.dataset.solo || "";
   var ST = {running: ["chạy", "run"], paused: ["tạm dừng", "pause"], stopped: ["dừng", ""]};
-  var base = "/api/disks/" + encodeURIComponent(DID) + "/paper";
+  var SLOT = page.dataset.mode === "slot";   // [2026-12-30] panel cặp coin trong trang Paper 1–5 (không có thanh vốn / bảng lệnh riêng)
+  var base = page.dataset.base || ("/api/disks/" + encodeURIComponent(DID) + "/paper");
+  var TITLE = SLOT ? "Paper " + DID : DID.toUpperCase();
   var data = null, filter = "", wins = {}, zTop = 100, trades = [];
 
   function api(url, body) {
@@ -22,18 +24,18 @@
   // ---------------------------------------------------------- tab chính
   function render() {
     var d = data, ret = d.initial_capital ? (d.balance / d.initial_capital - 1) * 100 : 0;
-    $("pdStatus").className = "badge " + (ST[d.status] || ST.stopped)[1]; $("pdStatus").textContent = (ST[d.status] || ST.stopped)[0];
+    if ($("pdStatus")) { $("pdStatus").className = "badge " + (ST[d.status] || ST.stopped)[1]; $("pdStatus").textContent = (ST[d.status] || ST.stopped)[0]; }
     var ae = document.activeElement;
-    if (ae !== $("pdCap") && ae !== $("pdLev") && ae !== $("pdWct")) {
+    if (!SLOT && ae !== $("pdCap") && ae !== $("pdLev") && ae !== $("pdWct")) {
       var has = d.n_trades || d.n_open;
       $("pdCap").value = d.initial_capital; $("pdCap").disabled = !!has; $("pdCap").title = has ? "Đã có lệnh — xóa lịch sử để đổi vốn" : "";
       $("pdLev").value = d.leverage; $("pdWct").value = Math.round(d.wallet_pct * 1000) / 10;
     }
-    $("pdChips").innerHTML = "<span class='chip" + (filter ? "" : " on") + "' data-f=''>Tất cả</span>" + d.pairs.map(function (p) {
-      return "<span class='chip" + (filter === p.symbol ? " on" : "") + "' data-f='" + esc(p.symbol) + "'>" + esc(p.symbol) +
-        (ADMIN ? "<span class='x' data-rm='" + esc(p.symbol) + "' title='Gỡ cặp'>✕</span>" : "") + "</span>";
+    $("pdChips").innerHTML = (SLOT ? "" : "<span class='chip" + (filter ? "" : " on") + "' data-f=''>Tất cả</span>") + d.pairs.map(function (p) {
+      return "<span class='chip" + (filter === p.symbol ? " on" : "") + "' data-f='" + esc(p.symbol) + "'>" + esc(p.symbol) + (p.is_primary ? " <small>(chính)</small>" : "") +
+        (ADMIN && !p.is_primary ? "<span class='x' data-rm='" + esc(p.symbol) + "' title='Gỡ cặp'>✕</span>" : "") + "</span>";
     }).join("");
-    $("pdStats").innerHTML = "<span>Vốn ví: <b>" + V.num(d.balance, 2) + "</b> (<span class='" + cls(ret) + "'>" + V.money(ret) + "%</span>)</span>" +
+    if ($("pdStats")) $("pdStats").innerHTML = "<span>Vốn ví: <b>" + V.num(d.balance, 2) + "</b> (<span class='" + cls(ret) + "'>" + V.money(ret) + "%</span>)</span>" +
       "<span>Lệnh hoàn thành: " + d.n_trades + "</span><span>Đang mở: " + d.n_open + "</span>" +
       "<span>Winrate: " + (d.n_trades ? Math.round(d.wins / d.n_trades * 100) : 0) + "%</span>" +
       "<span>PNL_Open: <span class='" + cls(d.unrealized_pnl || 0) + "'>" + V.money(d.unrealized_pnl || 0) + "</span></span>" +
@@ -45,7 +47,7 @@
         "</td><td>" + (o ? "<span class='" + (o.side === "LONG" ? "pos" : "neg") + "'>" + esc(o.side) + "</span> @ " + V.num(o.entry_price, 4) : "—") +
         "</td><td><button class='btn primary sm' data-detail='" + esc(p.symbol) + "'>🔍 Chi tiết</button></td></tr>";
     }).join("") || "<tr><td colspan='7' class='muted'>Chưa có cặp nào — thêm cặp ở trên.</td></tr>";
-    renderTrades();
+    if ($("pdTrades")) renderTrades();
   }
   function renderTrades() {
     var rows = trades.filter(function (t) { return !t.hidden && (!filter || t.symbol === filter); });
@@ -58,7 +60,7 @@
     }).join("") || "<tr><td colspan='8' class='muted'>Chưa có lệnh.</td></tr>";
   }
   function load() {
-    return Promise.all([api(base), api(base + "/trades")]).then(function (r) {
+    return Promise.all([api(base), SLOT ? Promise.resolve({}) : api(base + "/trades")]).then(function (r) {
       if (r[0].error) { msg(r[0].error, true); return; }
       data = r[0]; trades = r[1].trades || []; render();
       Object.keys(wins).forEach(function (k) { refreshWin(k); });
@@ -75,7 +77,7 @@
   function ctlBody() { return {capital: $("pdCap").disabled ? null : $("pdCap").value, leverage: $("pdLev").value, wallet_pct: $("pdWct").value}; }
 
   if (!SOLO) {
-    $("pdCtl").addEventListener("click", function (e) {
+    if ($("pdCtl")) $("pdCtl").addEventListener("click", function (e) {
       var a = e.target.dataset.act; if (!a) return;
       if (a === "reset" && !confirm("Xóa lịch sử MỌI cặp của pp này và đặt lại vốn? (không thể hoàn tác)")) return;
       if (a === "remove") {
@@ -95,11 +97,12 @@
       var rm = e.target.dataset.rm;
       if (rm) {
         e.stopPropagation();
+        if (SLOT) { if (confirm("Gỡ cặp " + rm + " khỏi " + TITLE + "?\nLịch sử lệnh đã đóng của cặp vẫn được GIỮ trong bảng lệnh.")) post("pair/remove", {symbol_target: rm}); return; }
         var del = confirm("Gỡ cặp " + rm + " khỏi pp?\nOK = gỡ và XÓA lịch sử cặp này.\nHủy = hỏi tiếp (có thể giữ lịch sử).");
         if (!del && !confirm("Gỡ " + rm + " nhưng GIỮ lịch sử cặp?")) return;
         post("pair/remove", {symbol_target: rm, delete_history: del}); return;
       }
-      if (e.target.dataset.f !== undefined) { filter = e.target.dataset.f; render(); }
+      if (!SLOT && e.target.dataset.f !== undefined) { filter = e.target.dataset.f; render(); }
     });
     $("pdPairs").addEventListener("click", function (e) { var s = e.target.dataset.detail; if (s) openWin(s); });
   }
@@ -130,19 +133,21 @@
       "<div class='card'><div class='muted'>Profit từng lệnh</div><canvas class='pd-mini' data-k='bars'></canvas></div></div>";
     if (ot) h += "<p>Lệnh mở: <b class='" + (ot.side === "LONG" ? "pos" : "neg") + "'>" + esc(ot.side) + "</b> @ " + V.num(ot.entry_price, 4) + " · size " + V.num(ot.size, 4) +
       " · stop " + V.num(ot.trail_stop, 4) + " · PNL mở <span class='" + cls(d.unrealized_pnl || 0) + "'>" + V.money(d.unrealized_pnl || 0) + "</span> · từ " + V.tshort(ot.entry_time) + "</p>";
-    h += "<div style='overflow-x:auto'><table class='pd-table'><thead><tr><th>#</th><th>Side</th><th>Vào lúc</th><th>Giá vào</th><th>Ra lúc</th><th>Giá ra</th><th>Profit</th><th>Reason</th>" + (ADMIN ? "<th></th>" : "") + "</tr></thead><tbody>";
+    h += "<div style='overflow-x:auto'><table class='pd-table'><thead><tr><th>#</th><th>Side</th><th>Vào lúc</th><th>Giá vào</th><th>Ra lúc</th><th>Giá ra</th><th>Profit</th><th>Reason</th>" + (ADMIN && !SLOT ? "<th></th>" : "") + "</tr></thead><tbody>";
     h += (d.trades || []).map(function (t) {
       return "<tr" + (t.hidden ? " style='opacity:.45'" : "") + "><td>" + (t.idx + 1) + "</td><td class='" + (t.side === "LONG" ? "pos" : "neg") + "'>" + esc(t.side) + "</td><td>" + V.tshort(t.entry_time) +
         "</td><td>" + V.num(t.entry_price, 4) + "</td><td>" + V.tshort(t.exit_time) + "</td><td>" + V.num(t.exit_price, 4) + "</td><td class='" + cls(t.profit || 0) + "'>" + V.money(t.profit) +
-        "</td><td>" + esc(t.exit_reason || "") + "</td>" + (ADMIN ? "<td><button class='btn sm' data-hide='" + t.idx + "' data-hv='" + (t.hidden ? 0 : 1) + "'>" + (t.hidden ? "Hiện" : "Ẩn") + "</button></td>" : "") + "</tr>";
+        "</td><td>" + esc(t.exit_reason || "") + "</td>" + (ADMIN && !SLOT ? "<td><button class='btn sm' data-hide='" + t.idx + "' data-hv='" + (t.hidden ? 0 : 1) + "'>" + (t.hidden ? "Hiện" : "Ẩn") + "</button></td>" : "") + "</tr>";
     }).join("") || "<tr><td colspan='9' class='muted'>Chưa có lệnh.</td></tr>";
     h += "</tbody></table></div>";
-    if (ADMIN) {
+    if (SLOT && d.is_primary) {
+      h += "<div class='row' style='margin-top:10px'><button class='btn sm' data-pa='csv'>Xuất CSV</button><span class='muted'>Cặp chính: Kích hoạt / Tạm dừng / Dừng / Đóng lệnh ở thanh trên của trang.</span></div>";
+    } else if (ADMIN) {
       var st = d.status;
       h += "<div class='row' style='margin-top:10px'>" +
         (st === "running" ? "<button class='btn warn sm' data-pa='pause'>⏸ Tạm dừng cặp</button>" : "<button class='btn ok sm' data-pa='resume'>▶ Chạy cặp</button>") +
         (ot ? "<button class='btn danger sm' data-pa='close'>Đóng lệnh ngay</button>" : "") +
-        "<button class='btn sm' data-pa='csv'>Xuất CSV</button><button class='btn sm' data-pa='reset'>Xóa lịch sử cặp này</button>" +
+        "<button class='btn sm' data-pa='csv'>Xuất CSV</button>" + (SLOT ? "" : "<button class='btn sm' data-pa='reset'>Xóa lịch sử cặp này</button>") +
         "<button class='btn danger sm' data-pa='pair/remove'>🗑 Gỡ cặp khỏi pp</button><span class='muted' data-pm></span></div>";
     }
     return h;
@@ -167,7 +172,9 @@
       if (a === "csv") return csv(sym, d);
       if (a === "reset" && !confirm("Xóa lịch sử cặp " + sym + "? (không thể hoàn tác; vốn ví giữ nguyên)")) return;
       var body = {symbol_target: sym};
-      if (a === "pair/remove") {
+      if (a === "pair/remove" && SLOT) {
+        if (!confirm("Gỡ cặp " + sym + "? Lịch sử lệnh đã đóng vẫn được giữ.")) return;
+      } else if (a === "pair/remove") {
         var del = confirm("Gỡ cặp " + sym + " khỏi pp.\nOK = gỡ và XÓA lịch sử cặp.\nHủy = hỏi tiếp (có thể giữ lịch sử).");
         if (!del && !confirm("Gỡ " + sym + " nhưng GIỮ lịch sử cặp?")) return;
         body.delete_history = del;
@@ -197,8 +204,8 @@
     if (wins[sym]) { wins[sym].el.style.zIndex = ++zTop; return; }
     var n = Object.keys(wins).length, el = document.createElement("div");
     el.className = "pd-float"; el.style.zIndex = ++zTop; el.style.left = Math.max(8, 90 + n * 28) + "px"; el.style.top = (70 + n * 28) + "px";
-    el.innerHTML = "<div class='pd-float-head'><b>" + esc(DID.toUpperCase()) + " · <span class='badge'>" + esc(sym) + "</span></b><span data-st></span>" +
-      "<span style='margin-left:auto'></span><a class='btn sm' target='_blank' rel='noopener' href='/paper/d/" + encodeURIComponent(DID) + "/" + encodeURIComponent(sym) + "'>↗ Cửa sổ mới</a>" +
+    el.innerHTML = "<div class='pd-float-head'><b>" + esc(TITLE) + " · <span class='badge'>" + esc(sym) + "</span></b><span data-st></span>" +
+      "<span style='margin-left:auto'></span>" + (SLOT ? "" : "<a class='btn sm' target='_blank' rel='noopener' href='/paper/d/" + encodeURIComponent(DID) + "/" + encodeURIComponent(sym) + "'>↗ Cửa sổ mới</a>") +
       "<button class='btn sm' type='button' data-x>✕</button></div><div class='pd-float-body'>Đang tải…</div>";
     $("pdWin").appendChild(el);
     var w = wins[sym] = {el: el, title: el.firstChild, body: el.lastChild};
@@ -220,7 +227,7 @@
   }
 
   // ---------------------------------------------------------- trang riêng 1 cặp (cửa sổ mới)
-  if (SOLO) {
+  if (SOLO && !SLOT) {
     $("pdMain").style.display = "none";
     var el = document.createElement("div"); el.className = "pd-float solo";
     el.innerHTML = "<div class='pd-float-head' style='cursor:default'><b>" + esc(DID.toUpperCase()) + " · <span class='badge'>" + esc(SOLO) + "</span></b><span data-st></span></div><div class='pd-float-body'></div>";

@@ -34,6 +34,7 @@
       <button type="button" class="btn-rules" id="btnSaveStrategy">Lưu chiến lược</button>
     </div>
   </header>
+  {% with pp_slot=2 %}{% include "_pairs_panel.html" %}{% endwith %}
   {% with bt_slot=2, bt_api="/api/paper2" %}{% include "_backtest_panel.html" %}{% endwith %}
   <aside class="orders-panel">
     <div class="paper-charts-row" aria-label="Biểu đồ paper 2">
@@ -76,4 +77,6 @@
 </script>
 <script src="{{ url_for('static', filename='js/paper_charts.js') }}"></script>
 <script src="{{ url_for('static', filename='js/paper.js') }}"></script>
+<script src="{{ url_for('static', filename='js/bt_view.js') }}"></script>
+<script src="{{ url_for('static', filename='js/paper_disk.js') }}"></script>
 {% endblock %}

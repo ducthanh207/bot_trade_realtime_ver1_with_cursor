@@ -1,0 +1,22 @@
+{# [2026-12-30] Panel "Cặp coin chạy song song" của Paper 1–5: cặp chính + cặp thêm, chung 1 ví. Biến: pp_slot (1–5). #}
+<section class="pd-slot-panel" id="pdPage" data-mode="slot" data-disk="{{ pp_slot }}" data-base="/api/paper_pairs/{{ pp_slot }}"
+         data-csrf="{{ pp_csrf }}" data-admin="{{ 1 if pp_admin else 0 }}" data-solo="">
+  <div class="pd-bar">
+    <b>Cặp coin chạy song song:</b>
+    <span id="pdChips"></span>
+    {% if pp_admin %}
+    <input type="text" id="pdNewSym" placeholder="vd ETHUSDT" size="12">
+    <button class="btn primary" type="button" data-act="pair/add">＋ Thêm cặp</button>
+    {% else %}<span class="muted"><a href="/live/login?next={{ request.path }}">Đăng nhập admin</a> để thêm / gỡ cặp.</span>{% endif %}
+    <span class="muted">Các cặp dùng chung ví &amp; cài đặt của Paper {{ pp_slot }}; lệnh đã đóng nằm chung trong bảng lệnh bên dưới (cột Symbol).</span>
+  </div>
+  <div id="pdMsg"></div>
+  <table class="pd-table"><thead><tr><th>Cặp</th><th>Trạng thái</th><th>Lệnh</th><th>Winrate</th><th>PNL</th><th>Đang mở</th><th></th></tr></thead>
+    <tbody id="pdPairs"></tbody></table>
+  <div id="pdWin"></div>
+</section>
+<style>
+.pd-slot-panel { margin: 8px 12px; background: #1e222d; border: 1px solid #2a2e39; border-radius: 8px; padding: 10px 12px; }
+.pd-slot-panel .badge.run { background: #1b4332; color: #52d49b; } .pd-slot-panel .badge.pause { background: #4a3b10; color: #f0b90b; }
+.pd-slot-panel .btn.sm { padding: 3px 8px; font-size: 12px; }
+</style>

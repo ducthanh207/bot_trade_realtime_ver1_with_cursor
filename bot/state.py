@@ -263,8 +263,18 @@ def paper_start(initial_capital: float):
         _paper_initial_capital = float(initial_capital) if initial_capital and initial_capital > 0 else _paper_initial_capital
 
 
+def _clear_extra_pairs(slot: int):
+    """[2026-12-30] Xóa toàn bộ lịch sử Paper → các cặp thêm (bot/paper_pairs.py) cũng bỏ lệnh mở + circuit breaker."""
+    try:
+        from bot import paper_pairs
+        paper_pairs.clear_slot(slot)
+    except Exception:
+        pass
+
+
 def paper_clear_history():
     """Gọi khi bấm Xóa toàn bộ: xóa toàn bộ lịch sử lệnh, reset về trạng thái ban đầu."""
+    _clear_extra_pairs(1)
     global _paper_trades, _paper_last_trade, _paper_open_trade
     global _paper_initial_capital, _paper_balance, _paper_started_at, _paper_status
     global _paper_hidden_trade_keys
@@ -402,6 +412,7 @@ def paper2_start(initial_capital: float):
 
 
 def paper2_clear_history():
+    _clear_extra_pairs(2)
     global _paper2_trades, _paper2_last_trade, _paper2_open_trade
     global _paper2_initial_capital, _paper2_balance, _paper2_started_at, _paper2_status
     global _paper2_hidden_trade_keys
@@ -749,6 +760,7 @@ def paper3_start(initial_capital):
             _paper3_initial_capital = float(initial_capital)
 
 def paper3_clear_history():
+    _clear_extra_pairs(3)
     global _paper3_trades, _paper3_last_trade, _paper3_open_trade
     global _paper3_initial_capital, _paper3_balance, _paper3_started_at, _paper3_status
     global _paper3_consecutive_losses, _paper3_cb_light_until, _paper3_cb_heavy_until
@@ -898,6 +910,7 @@ def paper4_start(initial_capital):
             _paper4_initial_capital = float(initial_capital)
 
 def paper4_clear_history():
+    _clear_extra_pairs(4)
     global _paper4_trades, _paper4_last_trade, _paper4_open_trade
     global _paper4_initial_capital, _paper4_balance, _paper4_started_at, _paper4_status
     global _paper4_consecutive_losses, _paper4_cb_light_until, _paper4_cb_heavy_until
@@ -1047,6 +1060,7 @@ def paper5_start(initial_capital):
             _paper5_initial_capital = float(initial_capital)
 
 def paper5_clear_history():
+    _clear_extra_pairs(5)
     global _paper5_trades, _paper5_last_trade, _paper5_open_trade
     global _paper5_initial_capital, _paper5_balance, _paper5_started_at, _paper5_status
     global _paper5_consecutive_losses, _paper5_cb_light_until, _paper5_cb_heavy_until

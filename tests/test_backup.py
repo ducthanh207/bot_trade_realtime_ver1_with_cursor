@@ -14,6 +14,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(B, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(B, "PAPER_STATE", tmp_path / "paper_state.json")
     monkeypatch.setattr(B, "DISK_PAPER", tmp_path / "disk_paper.json")
+    monkeypatch.setattr(B, "PAPER_PAIRS", tmp_path / "paper_pairs.json")
     monkeypatch.setattr(B, "STRATEGY_DIR", tmp_path / "strategies")
     monkeypatch.setattr(B, "LIVE_STATE", tmp_path / "live_state.json")
     monkeypatch.setattr(B, "_last", {"fp": None, "t": 0.0})
