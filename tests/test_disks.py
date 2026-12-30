@@ -168,30 +168,107 @@ def test_disk_params_equal_global_setting(tmp_upload, monkeypatch):
 
 
 # ---------------------------------------------------------------- paper cho đĩa
-def test_disk_paper_slot_persists(tmp_path, monkeypatch):
+def _fresh_paper(tmp_path, monkeypatch):
     from bot import disk_paper as P
     monkeypatch.setattr(P, "STATE_FILE", tmp_path / "disk_paper.json")
     monkeypatch.setattr(P, "_state", {})
     monkeypatch.setattr(P, "_loaded", False)
+    return P
+
+
+def _open_trade():
+    import pandas as pd
+    return {"side": "LONG", "entry_price": 100.0, "size": 1.0, "margin": 10.0, "notional": 100.0,
+            "capital_before": 500.0, "entry_time": pd.Timestamp("2026-01-01", tz="UTC"), "trading_method": "7",
+            "max_stop_capital_pct": 0.05}
+
+
+def test_disk_paper_slot_persists(tmp_path, monkeypatch):
+    P = _fresh_paper(tmp_path, monkeypatch)
     with pytest.raises(ValueError):
         P.start("4")  # Paper 4 có trang riêng
     s = P.start("7", capital=500, leverage=10, wallet_pct=20, symbol="ethusdt")
-    assert s["status"] == "running" and s["symbol"] == "ETHUSDT" and s["wallet_pct"] == 0.2 and s["balance"] == 500
-    assert "7" in P.active_ids()
-    import pandas as pd
-    s["open_trade"] = {"side": "LONG", "entry_price": 100.0, "size": 1.0, "margin": 10.0, "notional": 100.0,
-                       "capital_before": 500.0, "entry_time": pd.Timestamp("2026-01-01", tz="UTC"), "trading_method": "7",
-                       "max_stop_capital_pct": 0.05}
+    assert s["status"] == "running" and list(s["pairs"]) == ["ETHUSDT"] and s["wallet_pct"] == 0.2 and s["balance"] == 500
+    assert s["in_paper"] and "7" in P.active_ids() and ("7", "ETHUSDT") in P.active_pairs()
+    P.pair("7", "ETHUSDT")["open_trade"] = _open_trade()
     P.save()
     monkeypatch.setattr(P, "_state", {})
     monkeypatch.setattr(P, "_loaded", False)
-    assert P.slot("7")["open_trade"]["entry_time"].year == 2026
+    assert P.pair("7", "ETHUSDT")["open_trade"]["entry_time"].year == 2026
     with pytest.raises(ValueError):
         P.reset("7")
-    c = P.close_now("7", 110.0)
-    assert c["profit"] == pytest.approx(10 - 110 * settings.TAKER_FEE) and P.slot("7")["open_trade"] is None
+    c = P.close_now("7", 110.0, symbol="ETHUSDT")
+    assert c["profit"] == pytest.approx(10 - 110 * settings.TAKER_FEE) and P.pair("7", "ETHUSDT")["open_trade"] is None
+    assert c["symbol"] == "ETHUSDT"
     P.set_status("7", "stopped")
     assert "7" not in P.active_ids()
+
+
+def test_disk_paper_multi_pair_shared_wallet(tmp_path, monkeypatch):
+    P = _fresh_paper(tmp_path, monkeypatch)
+    P.add_to_paper("7", "btcusdt, ETHUSDT sol", capital=1000)
+    s = P.slot("7")
+    assert list(s["pairs"]) == ["BTCUSDT", "ETHUSDT", "SOLUSDT"] and s["in_paper"] and s["status"] == "stopped"
+    assert P.active_pairs() == []
+    P.set_status("7", "running")
+    P.set_pair_status("7", "SOLUSDT", "paused")
+    assert len(P.active_pairs()) == 3 and P.effective_status(s, s["pairs"]["SOLUSDT"]) == "paused"
+    P.pair("7", "BTCUSDT")["open_trade"] = _open_trade()
+    P.pair("7", "ETHUSDT")["open_trade"] = _open_trade()
+    P.close_now("7", 110.0, symbol="BTCUSDT")
+    P.close_now("7", 90.0, symbol="ETHUSDT")  # chung ví: 2 lệnh cộng dồn vào cùng 1 balance
+    fee = lambda px: px * settings.TAKER_FEE
+    assert s["balance"] == pytest.approx(1000 + (10 - fee(110)) + (-10 - fee(90)))
+    assert len(P.pair("7", "BTCUSDT")["trades"]) == 1 and len(P.pair("7", "ETHUSDT")["trades"]) == 1
+    d = P.public_pair("7", "BTCUSDT")
+    assert d["n_trades"] == 1 and d["trades"][0]["idx"] == 0
+    P.toggle_hidden("7", "BTCUSDT", 0, True)
+    assert P.public_pair("7", "BTCUSDT")["n_trades"] == 0
+    assert len(P.all_trades("7")) == 2
+    # gỡ cặp: có lịch sử → giữ (stopped); không có → bỏ; xóa lịch sử → bỏ hẳn
+    P.remove_pair("7", "ETHUSDT")
+    assert s["pairs"]["ETHUSDT"]["status"] == "stopped" and ("7", "ETHUSDT") not in P.active_pairs()
+    P.remove_pair("7", "SOLUSDT")
+    assert "SOLUSDT" not in s["pairs"]
+    P.remove_pair("7", "BTCUSDT", delete_history=True)
+    assert "BTCUSDT" not in s["pairs"]
+    # xóa khỏi Paper: mặc định giữ lịch sử, thêm lại thấy tiếp
+    P.remove_from_paper("7")
+    assert not P.slot("7")["in_paper"] and P.in_paper_ids() == []
+    P.add_to_paper("7")
+    assert len(P.pair("7", "ETHUSDT")["trades"]) == 1
+    P.remove_from_paper("7", delete_history=True)
+    assert P.slot("7")["pairs"] == {}
+    with pytest.raises(ValueError):
+        P.add_to_paper("7", "BAD$")
+
+
+def test_disk_paper_migrates_old_file(tmp_path, monkeypatch):
+    """File cũ (1 cặp / đĩa, dữ liệu phẳng) phải đọc được: không mất lệnh, vốn, lịch sử; có bản sao lưu."""
+    import json
+    old = {"slots": {
+        "7": {"id": "7", "status": "running", "symbol": "ETHUSDT", "initial_capital": 500.0, "balance": 512.5, "leverage": 10.0,
+              "wallet_pct": 0.2, "open_trade": {**_open_trade(), "entry_time": "2026-01-01T00:00:00+00:00"},
+              "last_trade": None, "trades": [{"side": "LONG", "profit": 12.5, "entry_time": "2026-01-01T00:00:00+00:00",
+                                              "exit_time": "2026-01-02T00:00:00+00:00"}],
+              "losses": 2, "cb_light": None, "cb_heavy": None, "started_at": "2026-01-01T00:00:00+00:00"},
+        "6": {"id": "6", "status": "stopped", "symbol": "BTCUSDT", "initial_capital": 50.0, "balance": 50.0, "leverage": 20.0,
+              "wallet_pct": 0.3, "open_trade": None, "last_trade": None, "trades": [], "losses": 0}}}
+    f = tmp_path / "disk_paper.json"
+    f.write_text(json.dumps(old), encoding="utf-8")
+    P = _fresh_paper(tmp_path, monkeypatch)
+    s = P.slot("7")
+    p = s["pairs"]["ETHUSDT"]
+    assert s["in_paper"] and s["status"] == "running" and s["balance"] == 512.5 and s["leverage"] == 10.0
+    assert len(p["trades"]) == 1 and p["trades"][0]["profit"] == 12.5 and p["losses"] == 2
+    assert p["open_trade"]["entry_time"].year == 2026
+    assert not P.slot("6")["in_paper"]  # đĩa chưa từng dùng → không tự hiện trong Paper
+    assert (tmp_path / "disk_paper.json.v1.bak").read_text(encoding="utf-8") == json.dumps(old)
+    assert json.loads(f.read_text(encoding="utf-8"))["version"] == 2
+    # nạp lại file mới → cùng dữ liệu
+    monkeypatch.setattr(P, "_state", {})
+    monkeypatch.setattr(P, "_loaded", False)
+    assert len(P.pair("7", "ETHUSDT")["trades"]) == 1 and P.slot("7")["balance"] == 512.5
 
 
 # ---------------------------------------------------------------- web
@@ -208,6 +285,10 @@ def test_web_pages_and_admin_guard(tmp_upload, monkeypatch, tmp_path):
     assert "Chiến lược" in c.get("/paper4").get_data(as_text=True)  # menu mới trên trang cũ
     assert c.post("/api/disks/upload", json={"text": _variant()}).status_code == 401
     assert c.post("/api/disks/7/paper/start", json={}).status_code == 401
+    assert c.post("/api/disks/7/paper/add", json={}).status_code == 401
+    assert c.get("/paper/d/7").status_code == 200 and c.get("/paper/d/7/BTCUSDT").status_code == 200
+    assert c.get("/paper/d/4").status_code == 404 and c.get("/api/paper/disks").status_code == 200
+    assert "Paper trade" in c.get("/strategies").get_data(as_text=True)
     r = c.post("/api/backtest/run", json={"method": "7", "start_date": "2026-01-01", "params": "M7_RISK_PCT=3"})
     assert r.status_code == 400 and "tỉ lệ" in r.json["error"]
     assert c.post("/api/backtest/run", json={"method": "7", "start_date": "bad"}).status_code == 400

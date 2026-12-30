@@ -87,6 +87,22 @@ from web.disk_routes import bp as _disk_bp
 app.register_blueprint(_disk_bp)
 
 
+@app.context_processor
+def _inject_paper_menu():
+    """[2026-12-30] Menu dropdown Paper: các pp thêm từ Chiến lược (đã in_paper) + trạng thái."""
+    try:
+        from bot import disk_paper
+        from strategy import disks
+        items = []
+        for did in disk_paper.in_paper_ids():
+            d = disks.find_disk(did)
+            if d is not None:
+                items.append({"id": did, "short": d.to_public().get("short"), "name": d.name, "status": disk_paper.slot(did).get("status")})
+        return {"paper_disk_menu": items}
+    except Exception:
+        return {"paper_disk_menu": []}
+
+
 def _serialize(obj):
     if hasattr(obj, "isoformat"):
         return obj.isoformat()

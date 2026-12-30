@@ -55,6 +55,18 @@ def page_strategies():
     return _page("strategies.html", nav_active="strategies")
 
 
+@bp.route("/paper/d/<disk_id>")
+@bp.route("/paper/d/<disk_id>/<symbol>")
+def page_paper_disk(disk_id, symbol=None):
+    """Tab Paper realtime của 1 pp thêm từ Chiến lược. /paper/d/<id>/<cặp> = cửa sổ chi tiết riêng cho 1 cặp."""
+    from strategy import disks
+    from bot import disk_paper
+    d = disks.find_disk(disk_id)
+    if d is None or disk_id in disk_paper.OWN_PAGE_IDS:
+        return Response("Không có pp này", status=404)
+    return _page("paper_disk.html", nav_active="pd:" + disk_id, disk=d.to_public(), solo_symbol=(symbol or "").upper())
+
+
 @bp.route("/backtest")
 def page_backtest():
     from config import settings
@@ -158,7 +170,7 @@ def api_disk_upload():
         text = _upload_text()
         d = disks.parse_disk(text, source="upload")
         ex = disks.find_disk(d.id)
-        if ex is not None and ex.source == "upload" and disk_paper.slot(d.id).get("open_trade"):
+        if ex is not None and ex.source == "upload" and disk_paper.has_open_trade(d.id):
             return _err("Đĩa này đang có lệnh paper mở — đóng lệnh trước rồi mới thay đĩa")
         d = disks.install_disk(text)
     except (ValueError, disks.DiskError) as e:
@@ -173,8 +185,7 @@ def api_disk_delete(disk_id):
         return bad
     from strategy import disks
     from bot import disk_paper
-    s = disk_paper.slot(disk_id)
-    if s.get("open_trade"):
+    if disk_paper.has_open_trade(disk_id):
         return _err("Đĩa đang có lệnh paper mở — đóng lệnh trước")
     try:
         disks.remove_disk(disk_id)
@@ -185,40 +196,121 @@ def api_disk_delete(disk_id):
 
 
 # ------------------------------------------------------------------ paper của đĩa
-@bp.route("/api/disks/<disk_id>/paper")
-def api_disk_paper(disk_id):
+def _paper_check(disk_id):
     from bot import disk_paper
     from strategy import disks
     if disks.find_disk(disk_id) is None or disk_id in disk_paper.OWN_PAGE_IDS:
         return _err("Không có khe paper cho đĩa này", 404)
+    return None
+
+
+def _price(symbol):
+    from exchange.binance_client import BinanceClient
+    try:
+        df = BinanceClient().get_klines_1m(symbol, limit=2)
+        if df is not None and not df.empty:
+            return float(df["close"].iloc[-1])
+    except Exception:
+        pass
+    return None
+
+
+@bp.route("/api/paper/disks")
+def api_paper_disks():
+    """Danh sách đĩa đã thêm vào tab Paper (cho menu dropdown + trang Chiến lược)."""
+    from bot import disk_paper
+    from strategy import disks
+    out = []
+    for did in disk_paper.in_paper_ids():
+        d = disks.find_disk(did)
+        if d is None:
+            continue
+        p = disk_paper.public(did)
+        out.append({"id": did, "short": d.to_public().get("short"), "name": d.name, "status": p["status"], "n_pairs": len(p["pairs"]),
+                    "n_open": p["n_open"]})
+    return jsonify({"disks": out})
+
+
+@bp.route("/api/disks/<disk_id>/paper")
+def api_disk_paper(disk_id):
+    from bot import disk_paper
+    bad = _paper_check(disk_id)
+    if bad:
+        return bad
     return jsonify(disk_paper.public(disk_id))
 
 
-@bp.route("/api/disks/<disk_id>/paper/<action>", methods=["POST"])
+@bp.route("/api/disks/<disk_id>/paper/trades")
+def api_disk_paper_trades(disk_id):
+    from bot import disk_paper
+    bad = _paper_check(disk_id)
+    if bad:
+        return bad
+    return jsonify({"trades": disk_paper.all_trades(disk_id)})
+
+
+@bp.route("/api/disks/<disk_id>/paper/pair/<symbol>")
+def api_disk_paper_pair(disk_id, symbol):
+    """Chi tiết 1 (pp + cặp): thống kê + lịch sử lệnh — cho popup Chi tiết."""
+    from bot import disk_paper
+    bad = _paper_check(disk_id)
+    if bad:
+        return bad
+    try:
+        return jsonify(disk_paper.public_pair(disk_id, symbol.upper(), _price(symbol.upper())))
+    except ValueError as e:
+        return _err(e, 404)
+
+
+@bp.route("/api/disks/<disk_id>/paper/<path:action>", methods=["POST"])
 def api_disk_paper_action(disk_id, action):
     bad = _need_admin()
     if bad:
         return bad
     from bot import disk_paper
+    bad = _paper_check(disk_id)
+    if bad:
+        return bad
     data = request.get_json(silent=True) or {}
+    sym = (data.get("symbol_target") or "").strip().upper() or None  # cặp được thao tác (khác với 'symbol' = cặp thêm mới)
     try:
-        if action == "start":
+        if action == "add":
+            disk_paper.add_to_paper(disk_id, data.get("symbols") or data.get("symbol"), data.get("capital"),
+                                    data.get("leverage"), data.get("wallet_pct"))
+        elif action == "remove":
+            disk_paper.remove_from_paper(disk_id, delete_history=bool(data.get("delete_history")))
+        elif action == "start":
             disk_paper.start(disk_id, capital=data.get("capital"), leverage=data.get("leverage"),
-                             wallet_pct=data.get("wallet_pct"), symbol=data.get("symbol"))
+                             wallet_pct=data.get("wallet_pct"), symbol=data.get("symbol"), symbols=data.get("symbols"))
         elif action in ("pause", "stop"):
-            disk_paper.set_status(disk_id, "paused" if action == "pause" else "stopped")
+            st = "paused" if action == "pause" else "stopped"
+            if sym:
+                disk_paper.set_pair_status(disk_id, sym, st)
+            else:
+                disk_paper.set_status(disk_id, st)
+        elif action == "resume" and sym:
+            disk_paper.set_pair_status(disk_id, sym, "running")
+        elif action == "settings":
+            with disk_paper._lock:
+                disk_paper._apply_params(disk_paper.slot(disk_id), data.get("capital"), data.get("leverage"), data.get("wallet_pct"))
+                disk_paper.save()
+        elif action == "pair/add":
+            disk_paper.add_pair(disk_id, data.get("symbol"))
+        elif action == "pair/remove" and sym:
+            disk_paper.remove_pair(disk_id, sym, delete_history=bool(data.get("delete_history")))
         elif action == "reset":
-            disk_paper.reset(disk_id, capital=data.get("capital"))
+            disk_paper.reset(disk_id, capital=data.get("capital"), symbol=sym)
+        elif action == "hide" and sym:
+            disk_paper.toggle_hidden(disk_id, sym, int(data.get("idx")), bool(data.get("hidden", True)))
         elif action == "close":
-            from exchange.binance_client import BinanceClient
-            sym = disk_paper.slot(disk_id)["symbol"]
-            df = BinanceClient().get_klines_1m(sym, limit=2)
-            if df is None or df.empty:
+            sym = sym or next(iter(disk_paper.slot(disk_id)["pairs"]), None)
+            px = _price(sym) if sym else None
+            if px is None:
                 return _err("Không lấy được giá hiện tại")
-            disk_paper.close_now(disk_id, float(df["close"].iloc[-1]), reason="MANUAL_WEB")
+            disk_paper.close_now(disk_id, px, reason="MANUAL_WEB", symbol=sym)
         else:
             return _err("Thao tác không hợp lệ", 404)
-    except ValueError as e:
+    except (ValueError, TypeError) as e:
         return _err(e)
     return jsonify({"ok": True, "paper": disk_paper.public(disk_id)})
 

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Paper – {{ disk.name }}{% endblock %}
+{% block content %}
+{# [2026-12-30] Tab Paper realtime của 1 pp thêm từ Chiến lược: nhiều cặp coin chạy song song, chung 1 ví. #}
+<main class="pg" id="pdPage" data-disk="{{ disk.id }}" data-csrf="{{ csrf }}" data-admin="{{ 1 if is_admin else 0 }}" data-solo="{{ solo_symbol }}">
+  <h1 id="pdTitle">Paper: {{ disk.name }} <span class="badge" id="pdStatus">…</span></h1>
+  <div id="pdMsg"></div>
+  <div id="pdMain">
+    <section class="card pd-bar" id="pdCtl">
+      <label class="field"><span>Vốn (USDT)</span><input type="number" id="pdCap" min="1" step="1"></label>
+      <label class="field"><span>Đòn bẩy</span><input type="number" id="pdLev" min="1" max="125" step="1"></label>
+      <label class="field"><span>% vốn / lệnh</span><input type="number" id="pdWct" min="1" max="100" step="0.5"></label>
+      {% if is_admin %}
+      <button class="btn" type="button" data-act="settings">Lưu cài đặt</button>
+      <button class="btn ok" type="button" data-act="start">Kích hoạt</button>
+      <button class="btn warn" type="button" data-act="pause">Tạm dừng</button>
+      <button class="btn" type="button" data-act="stop">Dừng</button>
+      <button class="btn" type="button" data-act="reset">Xóa toàn bộ lịch sử</button>
+      <button class="btn danger" type="button" data-act="remove">🗑 Xóa pp khỏi Paper</button>
+      {% else %}<span class="muted"><a href="/live/login?next=/paper/d/{{ disk.id }}">Đăng nhập admin</a> để thao tác.</span>{% endif %}
+    </section>
+    <section class="card pd-bar">
+      <b>Cặp coin chạy song song:</b>
+      <span id="pdChips"></span>
+      {% if is_admin %}
+      <input type="text" id="pdNewSym" placeholder="vd SOLUSDT" size="12">
+      <button class="btn primary" type="button" data-act="pair/add">＋ Thêm cặp</button>
+      {% endif %}
+      <span class="muted">Các cặp dùng chung 1 ví; mỗi cặp có lệnh &amp; lịch sử riêng.</span>
+    </section>
+    <section class="card pd-bar" id="pdStats"></section>
+    <section class="card"><h2 style="margin-top:0">Các cặp đang chạy</h2>
+      <table class="pd-table"><thead><tr><th>Cặp</th><th>Trạng thái</th><th>Lệnh</th><th>Winrate</th><th>PNL</th><th>Đang mở</th><th></th></tr></thead>
+        <tbody id="pdPairs"></tbody></table></section>
+    <section class="card"><h2 style="margin-top:0">Lệnh <span class="muted" style="font-weight:400">(mới nhất trên cùng)</span></h2>
+      <div class="row" id="pdFilter" style="margin-bottom:8px"></div>
+      <div style="overflow-x:auto"><table class="pd-table"><thead><tr><th>Cặp</th><th>Side</th><th>Vào lúc</th><th>Giá vào</th><th>Ra lúc</th><th>Giá ra</th><th>Profit</th><th>Reason</th></tr></thead>
+        <tbody id="pdTrades"></tbody></table></div></section>
+  </div>
+  <div id="pdWin"></div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/bt_view.js') }}"></script>
+<script src="{{ url_for('static', filename='js/paper_disk.js') }}"></script>
+{% endblock %}
