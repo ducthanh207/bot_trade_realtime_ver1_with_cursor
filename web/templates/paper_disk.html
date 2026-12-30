@@ -29,10 +29,15 @@
       <span class="muted">Các cặp dùng chung 1 ví; mỗi cặp có lệnh &amp; lịch sử riêng.</span>
     </section>
     <section class="card pd-bar" id="pdStats"></section>
+    <section class="pd-charts" aria-label="Biểu đồ paper">
+      <div class="card"><div class="muted">Vốn theo thời gian (theo lọc cặp)</div><canvas class="pd-mini" id="pdChartCap"></canvas></div>
+      <div class="card"><div class="muted">Profit từng lệnh (theo thứ tự lệnh)</div><canvas class="pd-mini" id="pdChartProfit"></canvas></div>
+    </section>
     <section class="card"><h2 style="margin-top:0">Các cặp đang chạy</h2>
       <table class="pd-table"><thead><tr><th>Cặp</th><th>Trạng thái</th><th>Lệnh</th><th>Winrate</th><th>PNL</th><th>Đang mở</th><th></th></tr></thead>
         <tbody id="pdPairs"></tbody></table></section>
-    <section class="card"><h2 style="margin-top:0">Lệnh <span class="muted" style="font-weight:400">(mới nhất trên cùng)</span></h2>
+    <section class="card"><h2 style="margin-top:0">Lệnh <span class="muted" style="font-weight:400">(mới nhất trên cùng)</span>
+      <button class="btn sm" type="button" id="pdCsv" style="float:right">Xuất CSV</button></h2>
       <div class="row" id="pdFilter" style="margin-bottom:8px"></div>
       <div style="overflow-x:auto"><table class="pd-table"><thead><tr><th>Cặp</th><th>Side</th><th>Vào lúc</th><th>Giá vào</th><th>Ra lúc</th><th>Giá ra</th><th>Profit</th><th>Reason</th></tr></thead>
         <tbody id="pdTrades"></tbody></table></div></section>

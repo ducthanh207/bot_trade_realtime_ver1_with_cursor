@@ -296,7 +296,7 @@ def notify_trade_closed(closed: dict, source: str = "loop", paper_slot: int = No
         ep = float(entry_px) if entry_px is not None else 0
         xp = float(exit_px) if exit_px is not None else 0
         lines = [
-            f"{tag} 🔴 Đóng lệnh",
+            f"{tag} 🔴 Đóng lệnh {closed.get('symbol') or getattr(settings, 'SYMBOL', '')}".rstrip(),
             f"Nguồn: {src_label}",
             f"Side: {side}",
             f"Trạng thái: Đã đóng",
@@ -326,7 +326,7 @@ def notify_trade_opened(open_trade: dict, source: str = "loop", paper_slot: int 
         size = float(open_trade.get("size") or 0)
         src_label = {"loop": "Tự động (Loop)", "web": "Web", "telegram": "Telegram"}.get(source, source)
         lines = [
-            f"{tag} 🟢 Mở lệnh",
+            f"{tag} 🟢 Mở lệnh {open_trade.get('symbol') or getattr(settings, 'SYMBOL', '')}".rstrip(),
             f"Nguồn: {src_label}",
             f"Side: {side} @ {entry_px:.2f}",
             f"Size: {size:.4f}",

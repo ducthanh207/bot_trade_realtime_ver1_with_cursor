@@ -1,6 +1,6 @@
 {# [2026-12-30] Panel "Cặp coin chạy song song" của Paper 1–5: cặp chính + cặp thêm, chung 1 ví. Biến: pp_slot (1–5). #}
 <section class="pd-slot-panel" id="pdPage" data-mode="slot" data-disk="{{ pp_slot }}" data-base="/api/paper_pairs/{{ pp_slot }}"
-         data-csrf="{{ pp_csrf }}" data-admin="{{ 1 if pp_admin else 0 }}" data-solo="">
+         data-csrf="{{ pp_csrf }}" data-primary="{{ pp_primary }}" data-admin="{{ 1 if pp_admin else 0 }}" data-solo="">
   <div class="pd-bar">
     <b>Cặp coin chạy song song:</b>
     <span id="pdChips"></span>

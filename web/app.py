@@ -105,9 +105,11 @@ def _inject_paper_menu():
         from flask import session
         from web.live_routes import _logged_in
         adm = bool(_logged_in())
-        return {"paper_disk_menu": items, "pp_admin": adm, "pp_csrf": session.get("csrf", "") if adm else ""}
+        from config import settings as _st
+        return {"paper_disk_menu": items, "pp_admin": adm, "pp_csrf": session.get("csrf", "") if adm else "",
+                "pp_primary": str(_st.SYMBOL).upper()}
     except Exception:
-        return {"paper_disk_menu": [], "pp_admin": False, "pp_csrf": ""}
+        return {"paper_disk_menu": [], "pp_admin": False, "pp_csrf": "", "pp_primary": "BTCUSDT"}
 
 
 def _serialize(obj):
@@ -736,6 +738,24 @@ def api_paper3_close():
     return jsonify({"ok": True, "profit": round(profit, 2), "exit_price": exit_px})
 
 
+def _add_extra_pairs_open(d: dict):
+    """[2026-12-30] PNL_Open / Capital_Open / Lệnh_Open tính cả lệnh đang mở của các cặp thêm (Paper nhiều cặp)."""
+    try:
+        from bot import paper_pairs as _pp
+        for slot in _pp.SLOTS:
+            pre = "paper" if slot == 1 else f"paper{slot}"
+            ex = _pp.open_extras(slot)
+            if not ex:
+                continue
+            pnl = float(d.get(pre + "_pnl_open") or 0) + sum(float(e["pnl"] or 0) for e in ex)
+            d[pre + "_pnl_open"] = round(pnl, 2)
+            d[pre + "_capital_open"] = round(float(d.get(pre + "_balance") or 0) + pnl, 2)
+            d[pre + "_orders_open_count"] = int(d.get(pre + "_orders_open_count") or 0) + len(ex)
+    except Exception:
+        pass
+    return d
+
+
 @app.route("/api/status")
 def api_status():
     d = get_status()
@@ -866,6 +886,7 @@ def api_status():
             )
         except Exception:
             d[_p + "_replay_initial"] = float(d.get(_p + "_initial_capital") or 0)
+    _add_extra_pairs_open(d)
     return jsonify(d)
 
 
@@ -1809,6 +1830,24 @@ def _orders_json_for_slot(slot: int):
             "replay_index": -1,
             "size": size,
         })
+    try:  # [2026-12-30] lệnh đang mở của các cặp thêm (Paper nhiều cặp) hiện chung bảng lệnh
+        from bot import paper_pairs as _pp
+        for ex in _pp.open_extras(slot):
+            ot = ex["trade"]
+            entry, size = float(ot.get("entry_price") or 0), float(ot.get("size") or 0)
+            capb = float(ot.get("capital_before") or 0)
+            mg = _effective_margin(entry, size, leverage, ot.get("margin"), capb)
+            pnl = float(ex["pnl"] or 0)
+            fee_in = linear_taker_fee_usdt(size, entry, taker_fee)
+            orders.append({
+                "id": "open", "side": str(ot.get("side", "")).upper(), "entry_time": ot.get("entry_time"), "entry_price": entry,
+                "exit_time": None, "exit_price": None, "pnl": round(pnl, 2), "entry_fee": round(fee_in, 6), "fee_exit": None,
+                "fee": round(fee_in, 4), "wallet_change": None, "pct_pnl": _pct_pnl(pnl, mg) if mg else 0.0,
+                "pct_pnl_capital": _pct_pnl_capital(pnl, capb), "capital_after": None, "is_open": True, "symbol": ex["symbol"],
+                "exit_reason": None, "trade_key": "open:" + ex["symbol"], "replay_index": -1, "size": size,
+            })
+    except Exception:
+        pass
     n = len(trades)
     for i, t in enumerate(reversed(trades)):
         idx = n - 1 - i
@@ -1842,7 +1881,7 @@ def _orders_json_for_slot(slot: int):
             "pct_pnl_capital": pct_pnl_capital,
             "capital_after": cap_after,
             "is_open": False,
-            "symbol": settings.SYMBOL,
+            "symbol": t.get("symbol") or settings.SYMBOL,  # [2026-12-30] cặp thêm có symbol riêng
             "exit_reason": t.get("exit_reason"),
             "trade_key": lm.get("trade_key") or _trade_key_closed(t),
             "replay_index": int(lm.get("replay_index", idx)),
